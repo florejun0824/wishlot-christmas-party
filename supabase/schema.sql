@@ -61,8 +61,19 @@ create policy "Allow anon read wishlist_items"
   to anon, authenticated
   using (true);
 
--- Enable Realtime on wishlist_items so the board updates live
-alter publication supabase_realtime add table public.wishlist_items;
+-- Enable Realtime on wishlist_items so the board updates live (idempotent)
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'wishlist_items'
+  ) then
+    alter publication supabase_realtime add table public.wishlist_items;
+  end if;
+end $$;
 
 -- 3. Helper to generate a clean 6-character party code (no confusing 0/O, 1/I/L)
 create or replace function public.generate_party_code()
