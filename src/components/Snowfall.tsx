@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-interface Particle {
+interface SnowParticle {
   x: number;
   y: number;
   r: number;
@@ -11,6 +11,7 @@ interface Particle {
   opacity: number;
   wobble: number;
   wobbleSpeed: number;
+  isGold: boolean;
 }
 
 export function Snowfall() {
@@ -33,16 +34,17 @@ export function Snowfall() {
     };
     window.addEventListener("resize", handleResize);
 
-    const count = Math.min(55, Math.max(28, Math.floor(width / 18)));
-    const particles: Particle[] = Array.from({ length: count }, () => ({
+    const count = Math.min(62, Math.max(32, Math.floor(width / 16)));
+    const particles: SnowParticle[] = Array.from({ length: count }, (_, i) => ({
       x: Math.random() * width,
       y: Math.random() * height,
       r: 1.2 + Math.random() * 2.8,
-      speedY: 0.45 + Math.random() * 0.9,
+      speedY: 0.4 + Math.random() * 0.85,
       speedX: (Math.random() - 0.5) * 0.35,
       opacity: 0.25 + Math.random() * 0.55,
       wobble: Math.random() * Math.PI * 2,
       wobbleSpeed: 0.01 + Math.random() * 0.02,
+      isGold: i % 9 === 0,
     }));
 
     const render = () => {
@@ -51,7 +53,7 @@ export function Snowfall() {
       for (const p of particles) {
         p.wobble += p.wobbleSpeed;
         p.y += p.speedY;
-        p.x += p.speedX + Math.sin(p.wobble) * 0.3;
+        p.x += p.speedX + Math.sin(p.wobble) * 0.32;
 
         if (p.y > height + 8) {
           p.y = -8;
@@ -60,13 +62,14 @@ export function Snowfall() {
         if (p.x > width + 8) p.x = -8;
         if (p.x < -8) p.x = width + 8;
 
-        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 1.6);
-        grad.addColorStop(0, `rgba(255, 255, 255, ${p.opacity})`);
-        grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+        const rgb = p.isGold ? "253, 224, 71" : "255, 255, 255";
+        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 1.8);
+        grad.addColorStop(0, `rgba(${rgb}, ${p.opacity})`);
+        grad.addColorStop(1, `rgba(${rgb}, 0)`);
 
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * 1.6, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.r * 1.8, 0, Math.PI * 2);
         ctx.fill();
       }
 

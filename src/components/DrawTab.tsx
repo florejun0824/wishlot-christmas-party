@@ -70,12 +70,21 @@ export function DrawTab({
     setDrawError(null);
     setDrawing(true);
     try {
+      const isFirstDraw = !currentParticipant?.has_drawn;
       const supabase = getSupabase();
-      const { data, error } = await supabase.rpc("draw_my_lot", {
+
+      const rpcPromise = supabase.rpc("draw_my_lot", {
         p_code: party.code,
         p_participant_id: session.participantId,
         p_pin: session.pin,
       });
+
+      // Add a short, suspenseful unwrap beat on first draw
+      if (isFirstDraw) {
+        await new Promise((r) => setTimeout(r, 1100));
+      }
+
+      const { data, error } = await rpcPromise;
       if (error) throw new Error(error.message);
 
       const res = data as DrawResult;
@@ -84,9 +93,17 @@ export function DrawTab({
 
       if (!res.already_drawn) {
         confetti({
-          particleCount: 90,
-          spread: 72,
-          origin: { y: 0.6 },
+          particleCount: 65,
+          angle: 60,
+          spread: 60,
+          origin: { x: 0.15, y: 0.65 },
+          colors: ["#b91c1c", "#15803d", "#f59e0b", "#fef08a"],
+        });
+        confetti({
+          particleCount: 65,
+          angle: 120,
+          spread: 60,
+          origin: { x: 0.85, y: 0.65 },
           colors: ["#b91c1c", "#15803d", "#f59e0b", "#fef08a"],
         });
       }
@@ -168,18 +185,26 @@ export function DrawTab({
 
           {!drawResult ? (
             <div className="relative text-center">
-              <div className="mx-auto mb-3 inline-flex h-16 w-16 items-center justify-center rounded-[20px] bg-white/15 ring-1 ring-amber-200/35 backdrop-blur-md animate-float-slow">
+              <div
+                className={`mx-auto mb-3 inline-flex h-16 w-16 items-center justify-center rounded-[20px] bg-white/15 ring-1 ring-amber-200/35 backdrop-blur-md ${
+                  drawing ? "animate-wiggle-gift" : "animate-float-slow"
+                }`}
+              >
                 <Gift className="h-8 w-8 text-amber-200" />
               </div>
               <h2 className="font-display text-2xl font-bold">
-                {currentParticipant?.has_drawn
-                  ? "View Your Gift Match"
-                  : "Your Lot Is Ready!"}
+                {drawing
+                  ? "Unwrapping Your Lot..."
+                  : currentParticipant?.has_drawn
+                    ? "View Your Gift Match"
+                    : "Your Lot Is Ready!"}
               </h2>
               <p className="mt-1.5 text-sm text-red-100/90">
-                {currentParticipant?.has_drawn
-                  ? "Tap below to privately reveal your assigned match again."
-                  : "Make sure nobody is peeking at your screen, then tap to draw!"}
+                {drawing
+                  ? "Checking Santa's list twice ✨"
+                  : currentParticipant?.has_drawn
+                    ? "Tap below to privately reveal your assigned match again."
+                    : "Make sure nobody is peeking at your screen, then tap to draw!"}
               </p>
 
               {drawError && (
@@ -192,18 +217,18 @@ export function DrawTab({
                 type="button"
                 onClick={handleDrawLot}
                 disabled={drawing}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-[18px] bg-gradient-to-b from-amber-200 to-amber-300 px-5 py-3.5 text-base font-bold text-red-950 shadow-lg shadow-black/20 transition hover:brightness-105 disabled:opacity-60 active:scale-[0.98]"
+                className="shimmer-btn mt-5 inline-flex w-full items-center justify-center gap-2 rounded-[18px] bg-gradient-to-b from-amber-200 to-amber-300 px-5 py-3.5 text-base font-bold text-red-950 shadow-lg shadow-black/20 transition hover:brightness-105 disabled:opacity-60 active:scale-[0.98]"
               >
                 <Sparkles className="h-5 w-5" />
                 {drawing
-                  ? "Drawing Lot..."
+                  ? "Unwrapping..."
                   : currentParticipant?.has_drawn
                     ? "Reveal My Match"
                     : "Tap to Draw My Lot!"}
               </button>
             </div>
           ) : (
-            <div className="relative">
+            <div className="animate-pop-in relative">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-amber-200 ring-1 ring-white/15 backdrop-blur-md">
                   <Sparkles className="h-3.5 w-3.5" />
