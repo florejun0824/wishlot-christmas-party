@@ -4,17 +4,29 @@
 create extension if not exists pgcrypto;
 
 -- 1. Tables
+create table if not exists public.teachers (
+  id uuid primary key default gen_random_uuid(),
+  username text not null,
+  normalized_username text unique not null,
+  display_name text not null,
+  password_hash text not null,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.parties (
   id uuid primary key default gen_random_uuid(),
   code text unique not null,
   name text not null,
   host_name text not null,
+  teacher_id uuid references public.teachers(id) on delete set null,
   budget text,
   event_date text,
   host_pin_hash text not null,
   status text not null default 'lobby' check (status in ('lobby', 'drawing', 'completed')),
   created_at timestamptz not null default now()
 );
+
+alter table public.parties add column if not exists teacher_id uuid references public.teachers(id) on delete set null;
 
 create table if not exists public.participants (
   id uuid primary key default gen_random_uuid(),
@@ -51,6 +63,7 @@ create index if not exists idx_wishlist_participant_id on public.wishlist_items(
 -- 2. Row Level Security
 -- Keep parties and participants locked down from direct anon reads so
 -- pin_hash, host_pin_hash, and assigned_receiver_id are NEVER exposed.
+alter table public.teachers enable row level security;
 alter table public.parties enable row level security;
 alter table public.participants enable row level security;
 alter table public.wishlist_items enable row level security;
@@ -98,13 +111,15 @@ $$;
 
 -- 4. RPC: Create a new party (optionally including the host in the draw)
 drop function if exists public.create_party(text, text, text, text, text);
+drop function if exists public.create_party(text, text, text, text, text, boolean);
 create or replace function public.create_party(
   p_name text,
   p_host_name text,
   p_host_pin text,
   p_budget text default null,
   p_event_date text default null,
-  p_include_host boolean default true
+  p_include_host boolean default true,
+  p_teacher_id uuid default null
 )
 returns jsonb
 language plpgsql
@@ -129,11 +144,12 @@ begin
 
   v_code := public.generate_party_code();
 
-  insert into public.parties (code, name, host_name, budget, event_date, host_pin_hash)
+  insert into public.parties (code, name, host_name, teacher_id, budget, event_date, host_pin_hash)
   values (
     v_code,
     trim(p_name),
     trim(p_host_name),
+    p_teacher_id,
     nullif(trim(coalesce(p_budget, '')), ''),
     nullif(trim(coalesce(p_event_date, '')), ''),
     crypt(trim(p_host_pin), gen_salt('bf'))
@@ -712,8 +728,152 @@ begin
 end;
 $$;
 
+-- 14. Admin & Teacher RPCs
+create or replace function public.admin_create_teacher(
+  p_username text,
+  p_display_name text,
+  p_password text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_clean_user text;
+  v_norm_user text;
+  v_clean_name text;
+  v_teacher public.teachers%rowtype;
+begin
+  v_clean_user := trim(coalesce(p_username, ''));
+  v_norm_user := lower(v_clean_user);
+  v_clean_name := trim(coalesce(p_display_name, ''));
+
+  if length(v_clean_user) < 3 then
+    raise exception 'Username must be at least 3 characters.';
+  end if;
+  if length(v_clean_name) < 2 then
+    raise exception 'Display name must be at least 2 characters.';
+  end if;
+  if length(trim(coalesce(p_password, ''))) < 6 then
+    raise exception 'Password must be at least 6 characters.';
+  end if;
+
+  if exists (select 1 from public.teachers where normalized_username = v_norm_user) then
+    raise exception 'A teacher with that username already exists.';
+  end if;
+
+  insert into public.teachers (username, normalized_username, display_name, password_hash)
+  values (
+    v_clean_user,
+    v_norm_user,
+    v_clean_name,
+    crypt(trim(p_password), gen_salt('bf'))
+  )
+  returning * into v_teacher;
+
+  return jsonb_build_object(
+    'id', v_teacher.id,
+    'username', v_teacher.username,
+    'display_name', v_teacher.display_name,
+    'created_at', v_teacher.created_at
+  );
+end;
+$$;
+
+create or replace function public.admin_list_teachers()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+  return coalesce((
+    select jsonb_agg(
+      jsonb_build_object(
+        'id', t.id,
+        'username', t.username,
+        'display_name', t.display_name,
+        'created_at', t.created_at
+      ) order by t.created_at desc
+    )
+    from public.teachers t
+  ), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.admin_delete_teacher(p_teacher_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+  delete from public.teachers where id = p_teacher_id;
+  return found;
+end;
+$$;
+
+create or replace function public.verify_teacher_login(
+  p_username text,
+  p_password text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_teacher public.teachers%rowtype;
+begin
+  select * into v_teacher
+  from public.teachers
+  where normalized_username = lower(trim(coalesce(p_username, '')));
+
+  if not found then
+    raise exception 'Invalid username or password.';
+  end if;
+
+  if v_teacher.password_hash <> crypt(trim(coalesce(p_password, '')), v_teacher.password_hash) then
+    raise exception 'Invalid username or password.';
+  end if;
+
+  return jsonb_build_object(
+    'id', v_teacher.id,
+    'username', v_teacher.username,
+    'display_name', v_teacher.display_name
+  );
+end;
+$$;
+
+create or replace function public.get_teacher_parties(p_teacher_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+  return coalesce((
+    select jsonb_agg(
+      jsonb_build_object(
+        'id', p.id,
+        'code', p.code,
+        'name', p.name,
+        'budget', p.budget,
+        'event_date', p.event_date,
+        'status', p.status,
+        'created_at', p.created_at,
+        'participant_count', (select count(*) from public.participants pt where pt.party_id = p.id)
+      ) order by p.created_at desc
+    )
+    from public.parties p
+    where p.teacher_id = p_teacher_id
+  ), '[]'::jsonb);
+end;
+$$;
+
 -- Grant execute permissions to anon & authenticated
-grant execute on function public.create_party(text, text, text, text, text, boolean) to anon, authenticated;
+grant execute on function public.create_party(text, text, text, text, text, boolean, uuid) to anon, authenticated;
 grant execute on function public.get_party_state(text) to anon, authenticated;
 grant execute on function public.join_party(text, text, text, text) to anon, authenticated;
 grant execute on function public.verify_participant(text, uuid, text) to anon, authenticated;
@@ -723,3 +883,8 @@ grant execute on function public.draw_my_lot(text, uuid, text) to anon, authenti
 grant execute on function public.add_wishlist_item(text, uuid, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.delete_wishlist_item(text, uuid, text, uuid) to anon, authenticated;
 grant execute on function public.remove_participant(text, text, uuid) to anon, authenticated;
+grant execute on function public.admin_create_teacher(text, text, text) to anon, authenticated;
+grant execute on function public.admin_list_teachers() to anon, authenticated;
+grant execute on function public.admin_delete_teacher(uuid) to anon, authenticated;
+grant execute on function public.verify_teacher_login(text, text) to anon, authenticated;
+grant execute on function public.get_teacher_parties(uuid) to anon, authenticated;
