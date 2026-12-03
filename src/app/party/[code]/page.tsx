@@ -15,6 +15,7 @@ import {
   Coins,
   CheckCircle2,
   Clock,
+  Trash2,
 } from "lucide-react";
 import {
   DrawResult,
@@ -125,6 +126,40 @@ export default function PartyRoomPage() {
     clearPartySession(code);
     setSession(null);
     setDrawResult(null);
+  }
+
+  async function handleRemoveParticipant(participantId: string, name: string) {
+    let hostPin =
+      typeof window !== "undefined"
+        ? window.sessionStorage.getItem(`host_pin_${code}`) ?? ""
+        : "";
+    if (!hostPin && typeof window !== "undefined") {
+      hostPin = window.prompt(`Enter Host Passcode to remove ${name}:`) ?? "";
+    }
+    if (!hostPin.trim()) return;
+
+    try {
+      const supabase = getSupabase();
+      const { error: rpcErr } = await supabase.rpc("remove_participant", {
+        p_code: code,
+        p_host_pin: hostPin.trim(),
+        p_participant_id: participantId,
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(`host_pin_${code}`, hostPin.trim());
+      }
+      if (session?.participantId === participantId) {
+        handleSignOut();
+      }
+      await fetchParty();
+    } catch (err) {
+      if (typeof window !== "undefined") {
+        window.alert(
+          err instanceof Error ? err.message : "Could not remove participant."
+        );
+      }
+    }
   }
 
   async function handleShare() {
@@ -348,17 +383,32 @@ export default function PartyRoomPage() {
                           </p>
                         </div>
                       </div>
-                      {p.has_drawn ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200/70">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Drawn
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
-                          <Clock className="h-3.5 w-3.5" />
-                          Waiting
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {p.has_drawn ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200/70">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Drawn
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+                            <Clock className="h-3.5 w-3.5" />
+                            Waiting
+                          </span>
+                        )}
+                        {party.status === "lobby" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRemoveParticipant(p.id, p.display_name)
+                            }
+                            title="Host: Remove participant"
+                            aria-label={`Remove ${p.display_name}`}
+                            className="rounded-xl p-1.5 text-stone-400 transition hover:bg-red-50 hover:text-red-700"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
                     </li>
                   );
                 })}

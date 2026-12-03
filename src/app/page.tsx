@@ -13,6 +13,7 @@ import {
   PartyPopper,
 } from "lucide-react";
 import { getSupabase, isSupabaseConfigured, Party } from "@/lib/supabase";
+import { savePartySession } from "@/lib/storage";
 import { SupabaseSetupBanner } from "@/components/SupabaseSetupBanner";
 import { Snowfall } from "@/components/Snowfall";
 import { IosDatePicker } from "@/components/IosDatePicker";
@@ -29,6 +30,7 @@ export default function HomePage() {
   const [budget, setBudget] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [hostPin, setHostPin] = useState("");
+  const [includeHost, setIncludeHost] = useState(true);
   const [creating, setCreating] = useState(false);
   const [hostError, setHostError] = useState<string | null>(null);
 
@@ -74,18 +76,28 @@ export default function HomePage() {
         p_host_pin: hostPin.trim(),
         p_budget: budget.trim() || null,
         p_event_date: eventDate.trim() || null,
+        p_include_host: includeHost,
       });
 
       if (error) {
         throw new Error(error.message);
       }
 
-      const created = data as Party;
+      const created = data as Party & {
+        host_participant?: { id: string; display_name: string } | null;
+      };
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem(
           `host_pin_${created.code}`,
           hostPin.trim()
         );
+      }
+      if (created.host_participant) {
+        savePartySession(created.code, {
+          participantId: created.host_participant.id,
+          displayName: created.host_participant.display_name,
+          pin: hostPin.trim(),
+        });
       }
       router.push(`/party/${created.code}`);
     } catch (err) {
@@ -286,6 +298,23 @@ export default function HomePage() {
                     className="mt-0.5 w-full bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400 outline-none"
                   />
                 </div>
+
+                <label className="flex cursor-pointer items-center justify-between px-4 py-3">
+                  <div>
+                    <span className="block text-sm font-semibold text-stone-900">
+                      Include me in the draw
+                    </span>
+                    <span className="block text-[11px] text-stone-500">
+                      Uses your Host Passcode as your personal PIN
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={includeHost}
+                    onChange={(e) => setIncludeHost(e.target.checked)}
+                    className="h-5 w-5 accent-emerald-700"
+                  />
+                </label>
               </div>
 
               {hostError && (

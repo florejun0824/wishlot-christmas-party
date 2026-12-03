@@ -25,9 +25,12 @@ create table if not exists public.participants (
   assigned_receiver_id uuid references public.participants(id) on delete set null,
   has_drawn boolean not null default false,
   drawn_at timestamptz,
+  client_hash text,
   created_at timestamptz not null default now(),
   unique (party_id, normalized_name)
 );
+
+alter table public.participants add column if not exists client_hash text;
 
 create table if not exists public.wishlist_items (
   id uuid primary key default gen_random_uuid(),
@@ -41,6 +44,7 @@ create table if not exists public.wishlist_items (
 );
 
 create index if not exists idx_participants_party_id on public.participants(party_id);
+create index if not exists idx_participants_client_hash on public.participants(party_id, client_hash);
 create index if not exists idx_wishlist_party_id on public.wishlist_items(party_id);
 create index if not exists idx_wishlist_participant_id on public.wishlist_items(participant_id);
 
@@ -81,13 +85,15 @@ begin
 end;
 $$;
 
--- 4. RPC: Create a new party
+-- 4. RPC: Create a new party (optionally including the host in the draw)
+drop function if exists public.create_party(text, text, text, text, text);
 create or replace function public.create_party(
   p_name text,
   p_host_name text,
   p_host_pin text,
   p_budget text default null,
-  p_event_date text default null
+  p_event_date text default null,
+  p_include_host boolean default true
 )
 returns jsonb
 language plpgsql
@@ -97,6 +103,8 @@ as $$
 declare
   v_code text;
   v_party public.parties%rowtype;
+  v_host_participant public.participants%rowtype;
+  v_host_json jsonb := null;
 begin
   if length(trim(coalesce(p_name, ''))) < 2 then
     raise exception 'Party name must be at least 2 characters.';
@@ -121,6 +129,23 @@ begin
   )
   returning * into v_party;
 
+  if coalesce(p_include_host, true) then
+    insert into public.participants (party_id, display_name, normalized_name, pin_hash)
+    values (
+      v_party.id,
+      trim(p_host_name),
+      lower(trim(p_host_name)),
+      crypt(trim(p_host_pin), gen_salt('bf'))
+    )
+    returning * into v_host_participant;
+
+    v_host_json := jsonb_build_object(
+      'id', v_host_participant.id,
+      'display_name', v_host_participant.display_name,
+      'has_drawn', v_host_participant.has_drawn
+    );
+  end if;
+
   return jsonb_build_object(
     'id', v_party.id,
     'code', v_party.code,
@@ -129,7 +154,8 @@ begin
     'budget', v_party.budget,
     'event_date', v_party.event_date,
     'status', v_party.status,
-    'created_at', v_party.created_at
+    'created_at', v_party.created_at,
+    'host_participant', v_host_json
   );
 end;
 $$;
@@ -202,11 +228,13 @@ begin
 end;
 $$;
 
--- 6. RPC: Join a party as a new participant (only while in lobby)
+-- 6. RPC: Join a party as a new participant (only while in lobby, with anti-spam guardrails)
+drop function if exists public.join_party(text, text, text);
 create or replace function public.join_party(
   p_code text,
   p_display_name text,
-  p_pin text
+  p_pin text,
+  p_client_hash text default null
 )
 returns jsonb
 language plpgsql
@@ -218,12 +246,15 @@ declare
   v_clean_name text;
   v_norm_name text;
   v_participant public.participants%rowtype;
+  v_total_count int;
+  v_device_count int;
+  v_last_join timestamptz;
 begin
   v_clean_name := trim(coalesce(p_display_name, ''));
   v_norm_name := lower(v_clean_name);
 
-  if length(v_clean_name) < 2 then
-    raise exception 'Please enter your name (at least 2 characters).';
+  if length(v_clean_name) < 2 or length(v_clean_name) > 40 then
+    raise exception 'Name must be between 2 and 40 characters.';
   end if;
   if length(trim(coalesce(p_pin, ''))) < 4 then
     raise exception 'Please choose a 4+ character PIN.';
@@ -242,19 +273,44 @@ begin
     raise exception 'Registration is closed because the draw has already started.';
   end if;
 
+  select count(*) into v_total_count
+  from public.participants
+  where party_id = v_party.id;
+
+  if v_total_count >= 80 then
+    raise exception 'This party has reached the maximum of 80 participants.';
+  end if;
+
+  if p_client_hash is not null and length(trim(p_client_hash)) > 0 then
+    select count(*), max(created_at)
+    into v_device_count, v_last_join
+    from public.participants
+    where party_id = v_party.id
+      and client_hash = trim(p_client_hash);
+
+    if v_device_count >= 3 then
+      raise exception 'Join limit reached for this device (max 3 per device). Ask your host if you need help.';
+    end if;
+
+    if v_last_join is not null and now() - v_last_join < interval '15 seconds' then
+      raise exception 'Please wait 15 seconds before joining another person from this device.';
+    end if;
+  end if;
+
   if exists (
     select 1 from public.participants
     where party_id = v_party.id and normalized_name = v_norm_name
   ) then
-    raise exception 'That name is already in the party. Tap "Sign In" to access your account.';
+    raise exception 'That name is already in the party. Tap "Already Joined" to sign in.';
   end if;
 
-  insert into public.participants (party_id, display_name, normalized_name, pin_hash)
+  insert into public.participants (party_id, display_name, normalized_name, pin_hash, client_hash)
   values (
     v_party.id,
     v_clean_name,
     v_norm_name,
-    crypt(trim(p_pin), gen_salt('bf'))
+    crypt(trim(p_pin), gen_salt('bf')),
+    nullif(trim(coalesce(p_client_hash, '')), '')
   )
   returning * into v_participant;
 
@@ -607,13 +663,52 @@ begin
 end;
 $$;
 
+-- 13. RPC: Remove a spam/duplicate participant (Host only, while in lobby)
+create or replace function public.remove_participant(
+  p_code text,
+  p_host_pin text,
+  p_participant_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_party public.parties%rowtype;
+begin
+  select * into v_party
+  from public.parties
+  where code = upper(trim(coalesce(p_code, '')))
+  for update;
+
+  if not found then
+    raise exception 'Party not found.';
+  end if;
+
+  if v_party.host_pin_hash <> crypt(trim(coalesce(p_host_pin, '')), v_party.host_pin_hash) then
+    raise exception 'Incorrect host passcode.';
+  end if;
+
+  if v_party.status <> 'lobby' then
+    raise exception 'Reset the draw to lobby before removing participants.';
+  end if;
+
+  delete from public.participants
+  where id = p_participant_id and party_id = v_party.id;
+
+  return found;
+end;
+$$;
+
 -- Grant execute permissions to anon & authenticated
-grant execute on function public.create_party(text, text, text, text, text) to anon, authenticated;
+grant execute on function public.create_party(text, text, text, text, text, boolean) to anon, authenticated;
 grant execute on function public.get_party_state(text) to anon, authenticated;
-grant execute on function public.join_party(text, text, text) to anon, authenticated;
+grant execute on function public.join_party(text, text, text, text) to anon, authenticated;
 grant execute on function public.verify_participant(text, uuid, text) to anon, authenticated;
 grant execute on function public.start_party_draw(text, text) to anon, authenticated;
 grant execute on function public.reset_party_draw(text, text) to anon, authenticated;
 grant execute on function public.draw_my_lot(text, uuid, text) to anon, authenticated;
 grant execute on function public.add_wishlist_item(text, uuid, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.delete_wishlist_item(text, uuid, text, uuid) to anon, authenticated;
+grant execute on function public.remove_participant(text, text, uuid) to anon, authenticated;

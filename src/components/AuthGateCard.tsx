@@ -34,18 +34,26 @@ export function AuthGateCard({
     setError(null);
     setLoading(true);
     try {
-      const supabase = getSupabase();
-      const { data, error: rpcErr } = await supabase.rpc("join_party", {
-        p_code: partyCode,
-        p_display_name: displayName.trim(),
-        p_pin: pin.trim(),
+      const res = await fetch("/api/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: partyCode,
+          displayName: displayName.trim(),
+          pin: pin.trim(),
+        }),
       });
-      if (rpcErr) throw new Error(rpcErr.message);
+      const json = (await res.json()) as {
+        participant?: { id: string; display_name: string };
+        error?: string;
+      };
+      if (!res.ok || !json.participant) {
+        throw new Error(json.error ?? "Could not join party.");
+      }
 
-      const p = data as { id: string; display_name: string };
       onAuthenticated({
-        participantId: p.id,
-        displayName: p.display_name,
+        participantId: json.participant.id,
+        displayName: json.participant.display_name,
         pin: pin.trim(),
       });
     } catch (err) {
