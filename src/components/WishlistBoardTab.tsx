@@ -3,13 +3,13 @@
 import { FormEvent, useMemo, useState } from "react";
 import confetti from "canvas-confetti";
 import {
+  Gift,
   Heart,
   Plus,
   Search,
+  Shuffle,
   Trash2,
   ExternalLink,
-  Sparkles,
-  Wand2,
 } from "lucide-react";
 
 const SURPRISE_IDEAS = [
@@ -178,8 +178,8 @@ export function WishlistBoardTab({
               onClick={handleSurpriseIdea}
               className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-300/70 transition hover:bg-amber-200 active:scale-95"
             >
-              <Wand2 className="h-3 w-3" />
-              Surprise Idea
+              <Shuffle className="h-3 w-3" />
+              Random Idea
             </button>
           </div>
 
@@ -276,7 +276,7 @@ export function WishlistBoardTab({
                   : "bg-red-50 text-red-800 ring-1 ring-red-200 hover:bg-red-100"
               }`}
             >
-              <Sparkles className="h-3 w-3" />
+              <Gift className="h-3 w-3" />
               {drawResult.receiver.display_name}
             </button>
           )}
@@ -332,7 +332,7 @@ export function WishlistBoardTab({
                     </span>
                     {isMatch && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800">
-                        <Sparkles className="h-3 w-3" /> Your Match
+                        <Gift className="h-3 w-3" /> Your Match
                       </span>
                     )}
                     {item.price_estimate && (

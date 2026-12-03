@@ -12,6 +12,7 @@ import {
   User,
 } from "lucide-react";
 import { Snowfall } from "@/components/Snowfall";
+import { PasswordInput } from "@/components/PasswordInput";
 
 interface TeacherAccount {
   id: string;
@@ -195,13 +196,12 @@ export default function AdminPage() {
                   <Lock className="h-3 w-3 text-red-600" />
                   Passcode
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   value={passcode}
-                  onChange={(e) => setPasscode(e.target.value)}
+                  onChange={setPasscode}
                   placeholder="Enter admin passcode"
-                  className="mt-0.5 w-full bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400 outline-none"
+                  className="mt-0.5 bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400"
                 />
               </div>
 
@@ -262,13 +262,12 @@ export default function AdminPage() {
                       <Lock className="h-3 w-3 text-emerald-700" />
                       Password (6+ chars) *
                     </label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       required
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={setPassword}
                       placeholder="Minimum 6 characters"
-                      className="mt-0.5 w-full bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400 outline-none"
+                      className="mt-0.5 bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400"
                     />
                   </div>
                 </div>

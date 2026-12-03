@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { UserPlus, LogIn, Lock, User } from "lucide-react";
 import { getSupabase, Participant, PartyStatus } from "@/lib/supabase";
 import { SavedSession } from "@/lib/storage";
+import { PasswordInput } from "@/components/PasswordInput";
 
 interface AuthGateCardProps {
   partyCode: string;
@@ -157,14 +158,13 @@ export function AuthGateCard({
                 <Lock className="h-3 w-3 text-emerald-700" />
                 Personal PIN (4+ digits)
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 inputMode="numeric"
                 required
                 value={pin}
-                onChange={(e) => setPin(e.target.value)}
+                onChange={setPin}
                 placeholder="e.g. 1234"
-                className="mt-0.5 w-full bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400 outline-none"
+                className="mt-0.5 bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400"
               />
             </div>
           </div>
@@ -213,14 +213,13 @@ export function AuthGateCard({
                 <Lock className="h-3 w-3 text-emerald-700" />
                 Your PIN
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 inputMode="numeric"
                 required
                 value={pin}
-                onChange={(e) => setPin(e.target.value)}
+                onChange={setPin}
                 placeholder="Enter your PIN"
-                className="mt-0.5 w-full bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400 outline-none"
+                className="mt-0.5 bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400"
               />
             </div>
           </div>

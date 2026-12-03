@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import confetti from "canvas-confetti";
 import {
   Gift,
-  Sparkles,
+  Shuffle,
   Eye,
   EyeOff,
   Lock,
@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { PasswordInput } from "@/components/PasswordInput";
 import {
   DrawResult,
   getSupabase,
@@ -219,7 +220,7 @@ export function DrawTab({
                 disabled={drawing}
                 className="shimmer-btn mt-5 inline-flex w-full items-center justify-center gap-2 rounded-[18px] bg-gradient-to-b from-amber-200 to-amber-300 px-5 py-3.5 text-base font-bold text-red-950 shadow-lg shadow-black/20 transition hover:brightness-105 disabled:opacity-60 active:scale-[0.98]"
               >
-                <Sparkles className="h-5 w-5" />
+                <Gift className="h-5 w-5" />
                 {drawing
                   ? "Unwrapping..."
                   : currentParticipant?.has_drawn
@@ -231,7 +232,7 @@ export function DrawTab({
             <div className="animate-pop-in relative">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-amber-200 ring-1 ring-white/15 backdrop-blur-md">
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <Gift className="h-3.5 w-3.5" />
                   Your Gift Match
                 </span>
                 <button
@@ -376,15 +377,16 @@ export function DrawTab({
               Only the host ({party.host_name}) can open or reset the draw box. Every person is guaranteed 1 unique match with zero conflicts or duplicates.
             </p>
             <form onSubmit={handleStartDraw} className="space-y-3">
-              <input
-                type="password"
-                inputMode="numeric"
-                required
-                value={hostPin}
-                onChange={(e) => setHostPin(e.target.value)}
-                placeholder="Enter Host Passcode"
-                className="w-full rounded-[14px] border border-stone-200/80 bg-stone-100/80 px-3.5 py-2.5 text-sm outline-none focus:border-red-600 focus:bg-white focus:ring-4 focus:ring-red-100"
-              />
+              <div className="rounded-[14px] border border-stone-200/80 bg-stone-100/80 px-3.5 py-2.5 focus-within:border-red-600 focus-within:bg-white focus-within:ring-4 focus-within:ring-red-100">
+                <PasswordInput
+                  inputMode="numeric"
+                  required
+                  value={hostPin}
+                  onChange={setHostPin}
+                  placeholder="Enter Host Passcode"
+                  className="bg-transparent text-sm"
+                />
+              </div>
               {hostError && (
                 <p className="rounded-2xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
                   {hostError}
@@ -400,9 +402,9 @@ export function DrawTab({
                   <button
                     type="submit"
                     disabled={hostLoading || participants.length < 2}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-[16px] bg-gradient-to-b from-emerald-700 to-emerald-800 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-900/20 transition hover:brightness-105 disabled:opacity-50 active:scale-[0.98]"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-[16px] bg-gradient-to-b from-emerald-600 to-emerald-700 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-900/20 transition hover:brightness-105 disabled:opacity-50 active:scale-[0.98]"
                   >
-                    <Sparkles className="h-4 w-4 text-amber-300" />
+                    <Shuffle className="h-4 w-4 text-amber-200" />
                     {hostLoading ? "Shuffling..." : "Open Draw Box"}
                   </button>
                 ) : (

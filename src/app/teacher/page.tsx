@@ -7,16 +7,17 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  Check,
   Coins,
   GraduationCap,
   Lock,
   LogOut,
-  Sparkles,
   User,
 } from "lucide-react";
 import { savePartySession } from "@/lib/storage";
 import { Snowfall } from "@/components/Snowfall";
 import { IosDatePicker } from "@/components/IosDatePicker";
+import { PasswordInput } from "@/components/PasswordInput";
 
 interface TeacherInfo {
   id: string;
@@ -251,14 +252,13 @@ export default function TeacherPortalPage() {
                     <Lock className="h-3 w-3 text-emerald-700" />
                     Password
                   </label>
-                  <input
-                    type="password"
+                  <PasswordInput
                     required
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={setPassword}
                     placeholder="••••••••"
                     autoComplete="current-password"
-                    className="mt-0.5 w-full bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400 outline-none"
+                    className="mt-0.5 bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400"
                   />
                 </div>
               </div>
@@ -335,18 +335,23 @@ export default function TeacherPortalPage() {
                       <Lock className="h-3 w-3 text-emerald-700" />
                       Host Passcode *
                     </label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       inputMode="numeric"
                       required
                       value={hostPin}
-                      onChange={(e) => setHostPin(e.target.value)}
+                      onChange={setHostPin}
                       placeholder="4+ digits (to open/reset draw)"
-                      className="mt-0.5 w-full bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400 outline-none"
+                      className="mt-0.5 bg-transparent text-sm font-medium text-stone-900 placeholder:text-stone-400"
                     />
                   </div>
 
-                  <label className="flex cursor-pointer items-center justify-between px-4 py-3">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={includeHost}
+                    onClick={() => setIncludeHost((v) => !v)}
+                    className="flex w-full cursor-pointer items-center justify-between px-4 py-3 text-left transition hover:bg-stone-200/40"
+                  >
                     <div>
                       <span className="block text-sm font-semibold text-stone-900">
                         Include me in the draw
@@ -355,13 +360,16 @@ export default function TeacherPortalPage() {
                         Uses your Host Passcode as your personal PIN
                       </span>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={includeHost}
-                      onChange={(e) => setIncludeHost(e.target.checked)}
-                      className="h-5 w-5 accent-emerald-700"
-                    />
-                  </label>
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all ${
+                        includeHost
+                          ? "bg-emerald-600 text-white shadow-xs"
+                          : "border-2 border-stone-300 bg-white"
+                      }`}
+                    >
+                      {includeHost && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                    </span>
+                  </button>
                 </div>
 
                 {hostError && (
@@ -373,10 +381,10 @@ export default function TeacherPortalPage() {
                 <button
                   type="submit"
                   disabled={creating}
-                  className="flex w-full items-center justify-center gap-2 rounded-[16px] bg-emerald-700 px-5 py-3.5 text-base font-semibold text-white shadow-lg shadow-emerald-950/25 transition hover:bg-emerald-800 disabled:opacity-60 active:scale-[0.98]"
+                  className="flex w-full items-center justify-center gap-2 rounded-[16px] bg-gradient-to-b from-emerald-600 to-emerald-700 px-5 py-3.5 text-base font-semibold text-white shadow-lg shadow-emerald-950/25 transition hover:brightness-105 disabled:opacity-60 active:scale-[0.98]"
                 >
-                  <Sparkles className="h-5 w-5 text-amber-300" />
                   {creating ? "Creating Party..." : "Create Party Room"}
+                  <ArrowRight className="h-5 w-5" />
                 </button>
               </form>
             </div>
